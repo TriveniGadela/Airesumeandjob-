@@ -1,0 +1,16 @@
+fastapi
+uvicorn[standard]
+motor
+pydantic[email]
+pydantic-settings
+python-dotenv
+python-multipart
+passlib[bcrypt]
+python-jose[cryptography]
+google-auth
+pdfplumber
+python-docx
+sentence-transformers
+numpy
+requests
+firebase-admin
