@@ -1,9 +1,9 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { Component, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { BrowserRouter, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ArrowRight, BriefcaseBusiness, Building2, CircleCheck, Heart, Search, Sparkles, Upload, UserRound } from 'lucide-react'
 import { jobs } from './mock'
-import { AdminDashboard, DashboardLayout, RecruiterDashboard, SeekerDashboard } from './Workspace'
+import { AdminDashboard, DashboardLayout, formatApiError, RecruiterDashboard, SeekerDashboard } from './Workspace'
 import { WorkspacePage } from './Pages'
 import { getGoogleIdToken } from './lib/firebase'
 import {
@@ -473,8 +473,7 @@ function AuthPage({ mode }: { mode: 'login' | 'signup' | 'forgot' | 'reset' }) {
       }
       setMessage('Your password has been updated. You can now sign in.')
     } catch (err: unknown) {
-      const detail = (err as { response?: { data?: { detail?: string } }; message?: string })?.response?.data?.detail
-      setError(detail || (err as Error)?.message || 'Authentication failed. Check if the backend is running.')
+      setError(formatApiError(err, 'Authentication failed. Check if the backend is running.'))
     } finally {
       setSubmitting(false)
     }
@@ -489,8 +488,7 @@ function AuthPage({ mode }: { mode: 'login' | 'signup' | 'forgot' | 'reset' }) {
       const res = await loginWithGoogleIdToken(idToken, role)
       navigate(roleHomePath(res?.user?.role), { replace: true })
     } catch (err: unknown) {
-      const detail = (err as { response?: { data?: { detail?: string } }; message?: string })?.response?.data?.detail
-      setError(detail || (err as Error)?.message || 'Google sign-in failed.')
+      setError(formatApiError(err, 'Google sign-in failed.'))
     } finally {
       setSubmitting(false)
     }
@@ -721,12 +719,41 @@ function AppRoutes() {
   )
 }
 
+class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+  state = { error: null as Error | null }
+
+  static getDerivedStateFromError(error: Error) {
+    return { error }
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <div className="p-8 font-mono text-sm text-rose-700">
+          <h2 className="font-bold">Render error</h2>
+          <pre className="mt-2 whitespace-pre-wrap">{this.state.error.message}</pre>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="mt-4 rounded bg-indigo-600 px-4 py-2 text-white"
+          >
+            Reload
+          </button>
+        </div>
+      )
+    }
+    return this.props.children
+  }
+}
+
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <AppRoutes />
-      </BrowserRouter>
+      <ErrorBoundary>
+        <BrowserRouter>
+          <AppRoutes />
+        </BrowserRouter>
+      </ErrorBoundary>
     </QueryClientProvider>
   )
 }

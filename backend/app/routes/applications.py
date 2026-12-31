@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException
 from app.database import get_db
+from app.routes.notifications import create_notification
 from app.schemas.models import ApplicationStatusUpdate, CompareCandidatesRequest
 from app.services.matcher import compute_match
 from app.utils.security import parse_object_id, require_role
@@ -42,6 +43,16 @@ async def apply_to_job(job_id: str, current_user: dict = Depends(require_role("s
         "updated_at": now,
     }
     res = await db.applications.insert_one(app_doc)
+
+    if job.get("recruiter_id"):
+        await create_notification(
+            user_id=job["recruiter_id"],
+            title=f"New applicant: {job['title']}",
+            message=f"{current_user['full_name']} applied ({match['overall_score']}% match).",
+            notif_type="application_submitted",
+            job_id=job_id,
+        )
+
     return {"id": str(res.inserted_id), "status": "Submitted", "match_score": match["overall_score"]}
 
 @router.get("/mine")
@@ -74,13 +85,13 @@ async def update_application_status(
 
     now = datetime.now(timezone.utc).isoformat()
     await db.applications.update_one({"_id": app_oid}, {"$set": {"status": payload.status, "updated_at": now}})
-    await db.notifications.insert_one({
-        "user_id": app_doc["seeker_id"],
-        "title": f"Application update: {app_doc['job_title']}",
-        "message": f"Stage updated to {payload.status} at {app_doc['company']}.",
-        "is_read": False,
-        "created_at": now,
-    })
+    await create_notification(
+        user_id=app_doc["seeker_id"],
+        title=f"Application update: {app_doc['job_title']}",
+        message=f"Stage updated to {payload.status} at {app_doc['company']}.",
+        notif_type="application_status",
+        job_id=app_doc.get("job_id"),
+    )
     return {"id": application_id, "status": payload.status}
 
 @router.post("/compare")

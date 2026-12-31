@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query
 from app.database import get_db
+from app.routes.notifications import create_notification
 from app.schemas.models import JobCreateRequest
 from app.services.matcher import compute_match, extract_skills, get_embedding
 from app.utils.security import get_current_user, parse_object_id, require_role
@@ -93,7 +94,7 @@ async def get_matches(current_user: dict = Depends(require_role("seeker"))):
 
 @router.post("/{job_id}/save")
 async def toggle_save_job(job_id: str, current_user: dict = Depends(require_role("seeker"))):
-    parse_object_id(job_id, "job ID")
+    job_oid = parse_object_id(job_id, "job ID")
     db = get_db()
     existing = await db.saved_jobs.find_one({"user_id": current_user["id"], "job_id": job_id})
     if existing:
@@ -104,6 +105,17 @@ async def toggle_save_job(job_id: str, current_user: dict = Depends(require_role
         "job_id": job_id,
         "saved_at": datetime.now(timezone.utc).isoformat(),
     })
+
+    job = await db.jobs.find_one({"_id": job_oid})
+    if job and job.get("recruiter_id"):
+        seeker_label = current_user.get("full_name") or current_user.get("email") or "A candidate"
+        await create_notification(
+            user_id=job["recruiter_id"],
+            title="Job saved",
+            message=f"{seeker_label} saved {job.get('title', 'your job')}.",
+            notif_type="job_saved",
+            job_id=job_id,
+        )
     return {"saved": True}
 
 @router.get("/saved/mine")
